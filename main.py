@@ -26,7 +26,7 @@ EXPECTED_BYTES = 177
 EXPECTED_SHA256 = "ccfc20167cb54c52b86989c568b875a68d0946cac78340161b319bc89ce5248c"
 
 
-def verify(text):
+def check_text(text):
     """Check the line against the pinned values and the competition gate."""
     if not 1 <= len(text) <= 200:
         raise ValueError(f"gate: {len(text)} characters, need 1-200")
@@ -43,18 +43,36 @@ def verify(text):
     return encoded
 
 
+def verify(path, data):
+    """Read the written file back and confirm it is exactly `data`."""
+    try:
+        with open(path, "rb") as handle:
+            on_disk = handle.read()
+    except OSError as exc:
+        print(f"cannot read back {path}: {exc}", file=sys.stderr)
+        return False
+    if hashlib.sha256(on_disk).hexdigest() != EXPECTED_SHA256:
+        print("read-back sha256 mismatch", file=sys.stderr)
+        return False
+    if on_disk != data:
+        print("read-back mismatch: disk bytes differ from TEXT", file=sys.stderr)
+        return False
+    if len(on_disk) != EXPECTED_BYTES:
+        print("read-back byte count mismatch", file=sys.stderr)
+        return False
+    return True
+
+
 def main():
-    encoded = verify(TEXT)
+    encoded = check_text(TEXT)
     out_path = os.environ.get("OUTPUT_PATH", "/output/entry.txt")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "wb") as handle:
         handle.write(encoded)
     # Read it back and confirm what landed on disk is exactly the line.
-    with open(out_path, "rb") as handle:
-        on_disk = handle.read()
-    if on_disk != encoded:
+    if not verify(out_path, encoded):
         raise ValueError("read-back mismatch: disk bytes differ from TEXT")
-    print(f"wrote {len(on_disk)} bytes to {out_path}")
+    print(f"wrote {len(encoded)} bytes to {out_path}")
     print(f"chars: {len(TEXT)}  sha256: {EXPECTED_SHA256}")
     return 0
 
